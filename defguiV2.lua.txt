@@ -1,7 +1,5 @@
 --========================================================
--- DEFGUI V2 | COMPLETE LOCAL SCRIPT
--- Original Flame + NEW FAILS Flame
--- For your own Roblox Studio experience
+-- DEFGUI V2 | COMPLETE LOCAL SCRIPT + CHARACTER SPIN
 --========================================================
 
 local Players = game:GetService("Players")
@@ -28,12 +26,12 @@ local enabled = {
     Glow = false,
     Flame = false,
     FailsFlame = false,
-    Noclip = false
+    Noclip = false,
+    Spin = false
 }
 
 local hue = 0
 
--- OLD FAILS FLAME COLORS
 local failsFlameMode = "Rainbow"
 local failsFlameColor = Color3.fromRGB(255,195,40)
 
@@ -48,11 +46,9 @@ local auraHighlight
 local glowLight
 local effectsAttachment
 
--- NEW EFFECTS FLAME
 local flameAttachment
 local flameEmitter
 
--- FAILS FLAME
 local failsFlameEmitter
 local failsGroundRing
 
@@ -81,7 +77,147 @@ end
 
 getCharacter()
 
+--========================================================
+-- SPIN SETTINGS
+--========================================================
+
+local SPIN_MODE_DURATION = 3
+local SPIN_TRANSITION_SPEED = 2
+
+local spinModes = {
+    Classic = Vector3.new(2,2,0),
+    Hyper = Vector3.new(7,7,2),
+    Reverse = Vector3.new(-4,-4,0),
+    Tumble = Vector3.new(5,-5,0),
+    Crazy = Vector3.new(7,-6,4),
+    Smooth = Vector3.new(0.7,1,0.5),
+    Backflip = Vector3.new(5,0,0),
+    SideSpin = Vector3.new(0,0,5),
+    Mixed = Vector3.new(-5,6,-4)
+}
+
+local spinAttachment
+local spinAngularVelocity
+local spinConnection
+local spinTimer = 0
+local spinTarget = Vector3.zero
+local spinCurrent = Vector3.zero
+local spinOldAutoRotate
+
+local function stopSpin()
+    enabled.Spin = false
+
+    if spinConnection then
+        spinConnection:Disconnect()
+        spinConnection = nil
+    end
+
+    if spinAngularVelocity then
+        spinAngularVelocity:Destroy()
+        spinAngularVelocity = nil
+    end
+
+    if spinAttachment then
+        spinAttachment:Destroy()
+        spinAttachment = nil
+    end
+
+    if humanoid and humanoid.Parent and spinOldAutoRotate ~= nil then
+        humanoid.AutoRotate = spinOldAutoRotate
+    end
+
+    if root and root.Parent then
+        root.AssemblyAngularVelocity = Vector3.zero
+    end
+
+    spinOldAutoRotate = nil
+    spinCurrent = Vector3.zero
+    spinTarget = Vector3.zero
+end
+
+local function startSpin()
+    getCharacter()
+
+    if not character or not humanoid or not root then
+        return false
+    end
+
+    stopSpin()
+
+    enabled.Spin = true
+    spinOldAutoRotate = humanoid.AutoRotate
+    humanoid.AutoRotate = false
+
+    spinAttachment = Instance.new("Attachment")
+    spinAttachment.Name = "DefguiSpinAttachment"
+    spinAttachment.Parent = root
+
+    spinAngularVelocity = Instance.new("AngularVelocity")
+    spinAngularVelocity.Name = "DefguiCharacterSpin"
+    spinAngularVelocity.Attachment0 = spinAttachment
+    spinAngularVelocity.RelativeTo = Enum.ActuatorRelativeTo.Attachment0
+    spinAngularVelocity.MaxTorque = math.huge
+    spinAngularVelocity.AngularVelocity = Vector3.zero
+    spinAngularVelocity.Parent = root
+
+    spinTimer = 0
+
+    local function chooseMode()
+        local modes = {}
+
+        for name, velocity in pairs(spinModes) do
+            table.insert(modes, velocity)
+        end
+
+        spinTarget = modes[math.random(1,#modes)]
+    end
+
+    chooseMode()
+
+    spinConnection = RunService.Heartbeat:Connect(function(dt)
+        if not enabled.Spin then return end
+
+        if not root or not root.Parent or not humanoid or not humanoid.Parent then
+            stopSpin()
+            return
+        end
+
+        spinTimer += dt
+
+        if spinTimer >= SPIN_MODE_DURATION then
+            spinTimer = 0
+            chooseMode()
+        end
+
+        local alpha = math.clamp(dt * SPIN_TRANSITION_SPEED,0,1)
+        spinCurrent = spinCurrent:Lerp(spinTarget,alpha)
+
+        if spinAngularVelocity and spinAngularVelocity.Parent then
+            spinAngularVelocity.AngularVelocity = spinCurrent
+        end
+    end)
+
+    return true
+end
+
+local function setSpin(active)
+    if active then
+        if not startSpin() then
+            enabled.Spin = false
+            return false
+        end
+    else
+        stopSpin()
+    end
+
+    return true
+end
+
 player.CharacterAdded:Connect(function(char)
+    if enabled.Spin then
+        stopSpin()
+    end
+
     character = char
     humanoid = char:WaitForChild("Humanoid")
     root = char:WaitForChild("HumanoidRootPart")
@@ -540,7 +676,6 @@ end
 
 --========================================================
 -- ORIGINAL NEW FLAME SPAWN AURA
--- Kept unchanged
 --========================================================
 
 local function setFlame(active)
@@ -550,7 +685,6 @@ local function setFlame(active)
     if not root then return end
 
     if active then
-
         flameAttachment = root:FindFirstChild("SpawnFlames")
 
         if not flameAttachment then
@@ -566,7 +700,6 @@ local function setFlame(active)
             flameEmitter = Instance.new("ParticleEmitter")
             flameEmitter.Name = "FlameEffect"
             flameEmitter.Texture = "rbxasset://textures/particles/fire_main.dds"
-
             flameEmitter.Rate = 28
             flameEmitter.Lifetime = NumberRange.new(0.7,1.2)
             flameEmitter.Speed = NumberRange.new(2,4)
@@ -592,9 +725,7 @@ local function setFlame(active)
         end
 
         flameEmitter.Enabled = true
-
     else
-
         local obj = root:FindFirstChild("SpawnFlames")
 
         if obj then
@@ -608,7 +739,6 @@ end
 
 --========================================================
 -- FAILS: OLD FLAME SPAWN AURA
--- Separate from the original new flame
 --========================================================
 
 local function setFailsFlame(active)
@@ -618,7 +748,6 @@ local function setFailsFlame(active)
     if not root then return end
 
     if active then
-
         failsFlameEmitter = getEmitter(
             "FailsFlameEffect",
             "rbxasset://textures/particles/fire_main.dds"
@@ -644,9 +773,7 @@ local function setFailsFlame(active)
             failsGroundRing.CanQuery = false
             failsGroundRing.Parent = workspace
         end
-
     else
-
         if failsFlameEmitter then
             failsFlameEmitter.Enabled = false
         end
@@ -694,15 +821,12 @@ end)
 
 createToggle(effectsPage,"Character Glow",setGlow)
 
--- ORIGINAL NEW FLAME BUTTON
-
 local flameButton
 
 flameButton = createButton(
     effectsPage,
     "Flame Spawn Aura [ OFF ]",
     function()
-
         enabled.Flame = not enabled.Flame
         setFlame(enabled.Flame)
 
@@ -726,8 +850,6 @@ failsFlameRow.Size = UDim2.new(1,-5,0,45)
 failsFlameRow.BackgroundTransparency = 1
 failsFlameRow.Parent = failsPage
 
--- FAILS FLAME TOGGLE
-
 local failsFlameButton = Instance.new("TextButton")
 failsFlameButton.Size = UDim2.new(0.70,-4,1,0)
 failsFlameButton.BackgroundColor3 = Theme.Button
@@ -738,8 +860,6 @@ failsFlameButton.TextSize = 11
 failsFlameButton.Parent = failsFlameRow
 
 Instance.new("UICorner",failsFlameButton).CornerRadius = UDim.new(0,6)
-
--- FAILS EDIT BUTTON
 
 local failsEditButton = Instance.new("TextButton")
 failsEditButton.Size = UDim2.new(0.30,-4,1,0)
@@ -754,7 +874,6 @@ failsEditButton.Parent = failsFlameRow
 Instance.new("UICorner",failsEditButton).CornerRadius = UDim.new(0,6)
 
 failsFlameButton.MouseButton1Click:Connect(function()
-
     enabled.FailsFlame = not enabled.FailsFlame
     setFailsFlame(enabled.FailsFlame)
 
@@ -798,7 +917,6 @@ local failsColors = {
 }
 
 for _,data in ipairs(failsColors) do
-
     local button = Instance.new("TextButton")
     button.Text = data[1]
     button.BackgroundColor3 = data[2]
@@ -810,7 +928,6 @@ for _,data in ipairs(failsColors) do
     Instance.new("UICorner",button).CornerRadius = UDim.new(0,5)
 
     button.MouseButton1Click:Connect(function()
-
         if data[1] == "Rainbow" then
             failsFlameMode = "Rainbow"
         else
@@ -820,11 +937,8 @@ for _,data in ipairs(failsColors) do
 end
 
 failsEditButton.MouseButton1Click:Connect(function()
-
     failsPalette.Visible = not failsPalette.Visible
-
-    failsEditButton.Text = failsPalette.Visible
-        and "HIDE" or "EDIT"
+    failsEditButton.Text = failsPalette.Visible and "HIDE" or "EDIT"
 end)
 
 --========================================================
@@ -868,12 +982,33 @@ local function setNoclip(active)
 end
 
 --========================================================
--- FUNNY PAGE
+-- FUNNY PAGE + SPIN TOGGLE
 --========================================================
 
 createLabel(funnyPage,"MOVEMENT")
 
 createToggle(funnyPage,"No Clip",setNoclip)
+
+local spinButton
+
+spinButton = createButton(funnyPage,"Character Spin [ OFF ]",function()
+    local turnOn = not enabled.Spin
+    local success = setSpin(turnOn)
+
+    if not success then
+        enabled.Spin = false
+        spinButton.Text = "Character Spin [ OFF ]"
+        spinButton.BackgroundColor3 = Theme.Button
+        return
+    end
+
+    spinButton.Text = enabled.Spin
+        and "Character Spin [ ON ]"
+        or "Character Spin [ OFF ]"
+
+    spinButton.BackgroundColor3 = enabled.Spin
+        and Theme.Active or Theme.Button
+end)
 
 --========================================================
 -- BACK FLIP / FRONT FLIP
@@ -899,9 +1034,7 @@ local function doFlip(direction)
     flipHumanoid.AutoRotate = false
 
     task.spawn(function()
-
         while elapsed < duration do
-
             if not flipRoot.Parent or not flipHumanoid.Parent then
                 break
             end
@@ -965,7 +1098,6 @@ local function doDrift()
     humanoid.WalkSpeed = 8
 
     task.delay(0.7,function()
-
         if velocity and velocity.Parent then
             velocity:Destroy()
         end
@@ -1045,13 +1177,10 @@ end)
 local heartbeatConnection
 
 heartbeatConnection = RunService.Heartbeat:Connect(function(dt)
-
     hue = (hue + dt * 0.3) % 1
 
     getCharacter()
     if not character or not root then return end
-
-    -- RAINBOW BODY
 
     if enabled.RainbowBody then
         local color = Color3.fromHSV(hue,1,1)
@@ -1063,18 +1192,13 @@ heartbeatConnection = RunService.Heartbeat:Connect(function(dt)
         end
     end
 
-    -- NEON AURA
-
     if auraHighlight and enabled.NeonAura then
         auraHighlight.FillColor = Color3.fromHSV(hue,1,1)
         auraHighlight.OutlineColor =
             Color3.fromHSV((hue + 0.2) % 1,1,1)
     end
 
-    -- ORIGINAL NEW FLAME RAINBOW
-
     if enabled.Flame and flameEmitter then
-
         local color1 = Color3.fromHSV(hue,1,1)
         local color2 = Color3.fromHSV((hue + 0.2) % 1,1,1)
 
@@ -1084,10 +1208,7 @@ heartbeatConnection = RunService.Heartbeat:Connect(function(dt)
         })
     end
 
-    -- FAILS OLD FLAME RAINBOW + GROUND RING
-
     if enabled.FailsFlame then
-
         if failsFlameMode == "Rainbow" and failsFlameEmitter then
             failsFlameEmitter.Color = ColorSequence.new(
                 Color3.fromHSV(hue,1,1)
@@ -1095,7 +1216,6 @@ heartbeatConnection = RunService.Heartbeat:Connect(function(dt)
         end
 
         if failsGroundRing then
-
             failsGroundRing.CFrame =
                 root.CFrame
                 * CFrame.new(0,-3.1,0)
@@ -1107,8 +1227,6 @@ heartbeatConnection = RunService.Heartbeat:Connect(function(dt)
         end
     end
 
-    -- GLOW
-
     if glowLight and enabled.Glow then
         glowLight.Color = Color3.fromHSV(hue,0.35,1)
     end
@@ -1119,6 +1237,7 @@ end)
 --========================================================
 
 close.MouseButton1Click:Connect(function()
+    stopSpin()
 
     setFlame(false)
     setFailsFlame(false)
@@ -1164,4 +1283,4 @@ close.MouseButton1Click:Connect(function()
     gui:Destroy()
 end)
 
-print("Defgui V2 loaded!")
+print("Defgui V2 + Character Spin loaded!")
